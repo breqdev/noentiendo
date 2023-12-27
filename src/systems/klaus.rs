@@ -5,6 +5,7 @@ use crate::memory::BlockMemory;
 use crate::platform::{PlatformProvider, WindowConfig};
 use crate::roms::RomFile;
 use crate::systems::System;
+use crate::trace::TraceHandler;
 use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -44,6 +45,10 @@ pub struct KlausSystem {
 }
 
 impl System for KlausSystem {
+  fn attach_trace_handler(&mut self, handler: Box<dyn TraceHandler>) {
+    self.cpu.attach_trace_handler(handler);
+  }
+
   fn tick(&mut self) -> Duration {
     self.cpu.tick();
     if let Some(pc) = &self.pc {

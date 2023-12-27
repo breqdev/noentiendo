@@ -4,6 +4,7 @@ use crate::memory::mos652x::{Pia, Via};
 use crate::memory::{BlockMemory, BranchMemory, NullMemory, NullPort, Port, SystemInfo};
 use crate::platform::{Color, PlatformProvider, WindowConfig};
 use crate::systems::{System, SystemBuilder};
+use crate::trace::TraceHandler;
 use instant::Instant;
 use std::cell::Cell;
 use std::rc::Rc;
@@ -210,6 +211,10 @@ pub struct PetSystem {
 }
 
 impl System for PetSystem {
+  fn attach_trace_handler(&mut self, handler: Box<dyn TraceHandler>) {
+    self.cpu.attach_trace_handler(handler);
+  }
+
   fn tick(&mut self) -> Duration {
     Duration::from_secs_f64(1.0 / 1_000_000.0) * self.cpu.tick() as u32
   }
