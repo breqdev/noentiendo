@@ -141,7 +141,7 @@ impl AiieSoftSwitches {
       0x16 => self.aux_zeropage,
       0x17 => self.ext_slot_c3_rom,
       0x18 => self.eighty_col_memory,
-      0x19 => todo!("RDVBLBAR: not VBL (VBL signal low)"),
+      0x19 => true, //todo!("RDVBLBAR: not VBL (VBL signal low)"),
       0x1A => self.text_mode,
       0x1B => self.mixed_mode,
       0x1C => self.text_page2,
@@ -192,13 +192,16 @@ impl Memory for AiieSoftSwitches {
         std::io::stdout().flush().unwrap();
         0
       }
-      0x61 => 0, //todo!("OPNAPPLE: open apple (command) key data"),
-      0x62 => 0, //todo!("CLSAPPLE: closed apple (option) key data"),
-      0x70 => todo!("PDLTRIG : trigger paddles"),
+      0x61 => 0x00, //todo!("OPNAPPLE: open apple (command) key data"),
+      0x62 => 0x00, //todo!("CLSAPPLE: closed apple (option) key data"),
+      0x70 => 0x00, //todo!("PDLTRIG : trigger paddles"),
+      0x77 => {println!("BLOSSOM"); 0}, //http://apple2.guidero.us/doku.php/mg_notes/general/io_page
+      0x78 => {println!("Enable IOU"); 0},
+      0x79 => {println!("Disable IOU"); 0},
 
       // These softswitches are used for the upper section of ROM/RAM (past 0xD000).
       0x80..=0x8F => {
-        self.bank_write_ram = (address & 0b0001) != 0;
+        self.bank_write_ram  = (address & 0b0001) != 0;
         self.bank_ram_select = (address & 0b1000) == 0;
 
         self.bank_read_ram = match address & 0b11 {
@@ -212,9 +215,14 @@ impl Memory for AiieSoftSwitches {
         self.selectors.clone().set(self);
 
         0
-      }
+      },
+      0x90..=0xFF => {
+        println!("IO Card Read: {:04X}", address);
+        69
+      },
 
-      _ => unimplemented!(),
+      _ => { println!("Read Address: {:04X}", address); 0}
+         //unimplemented!();},
     }
   }
 
@@ -230,7 +238,28 @@ impl Memory for AiieSoftSwitches {
       0x62 => todo!("CLSAPPLE: closed apple (option) key data"),
       0x70 => todo!("PDLTRIG : trigger paddles"),
 
-      _ => unimplemented!(),
+      0x80..=0x8F => {
+        self.bank_write_ram  = (address & 0b0001) != 0;
+        self.bank_ram_select = (address & 0b1000) == 0;
+
+        self.bank_read_ram = match address & 0b11 {
+          0b00 => true,
+          0b01 => false,
+          0b10 => false,
+          0b11 => true,
+          _ => unreachable!(),
+        };
+
+        self.selectors.clone().set(self);
+
+        
+      },
+      0x90..=0xFF => {
+        println!("IO Card write: {:04X} {:04X}", address, _value);
+      },
+
+      _ => { println!("Address: {:04X} Value: {:04X}", address, _value);
+         unimplemented!();},
     }
   }
 
@@ -263,6 +292,7 @@ impl Memory for AiieSoftSwitches {
 pub struct AiieBankSelectors {
   pub zp_stack: Rc<Cell<(usize, usize)>>,
   pub low_segment: Rc<Cell<(usize, usize)>>,
+  pub after_stack: Rc<Cell<(usize, usize)>>,
   pub text_page_1: Rc<Cell<(usize, usize)>>,
   pub text_page_2: Rc<Cell<(usize, usize)>>,
   pub hires_page_1: Rc<Cell<(usize, usize)>>,
@@ -280,6 +310,7 @@ impl AiieBankSelectors {
     AiieBankSelectors {
       zp_stack: Rc::new(Cell::new((0, 0))),
       low_segment: Rc::new(Cell::new((0, 0))),
+      after_stack: Rc::new(Cell::new((0, 0))),
       text_page_1: Rc::new(Cell::new((0, 0))),
       text_page_2: Rc::new(Cell::new((0, 0))),
       hires_page_1: Rc::new(Cell::new((0, 0))),
@@ -319,6 +350,12 @@ impl AiieBankSelectors {
     }
 
     if switches.ext_slot_rom {
+      self.ext_slot_rom.set((1, 1));
+    }
+    if !switches.ext_slot_rom && switches.ext_slot_c3_rom{
+      self.ext_slot_rom.set((0, 0));
+    }
+    if !switches.ext_slot_rom && !switches.ext_slot_c3_rom{
       self.ext_slot_rom.set((1, 1));
     }
 

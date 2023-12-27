@@ -52,12 +52,18 @@ impl SystemBuilder<AiieSystem, AiieSystemRoms, AiieSystemConfig> for AiieSystemB
       .map(
         0x0000,
         BankedMemory::new(selectors.zp_stack.clone())
-          .bank(BlockMemory::ram(0x0200)) // Main memory
-          .bank(BlockMemory::ram(0x0200)), // Aux memory
+          .bank(BlockMemory::ram(0x0100)) // Main memory
+          .bank(BlockMemory::ram(0x0100)), // Aux memory
+      )
+      .map(
+        0x0100,
+        BankedMemory::new(selectors.low_segment.clone())
+          .bank(BlockMemory::ram(0x0100)) // Main memory
+          .bank(BlockMemory::ram(0x0100)), // Aux memory
       )
       .map(
         0x0200,
-        BankedMemory::new(selectors.low_segment.clone())
+        BankedMemory::new(selectors.after_stack.clone())
           .bank(BlockMemory::ram(0x0200)) // Main memory
           .bank(BlockMemory::ram(0x0200)), // Aux memory
       )
