@@ -17,7 +17,7 @@ impl TraceHandler for FileTraceHandler {
   fn handle(&mut self, trace: &CpuTrace) {
     self
       .file
-      .write(format!("{:04X}: {:02X}\n", trace.address, trace.opcode).as_bytes())
+      .write_all(format!("{:04X}: {:02X}\n", trace.address, trace.opcode).as_bytes())
       .unwrap();
   }
 }
