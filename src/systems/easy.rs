@@ -6,6 +6,7 @@ use crate::memory::{ActiveInterrupt, BlockMemory, BranchMemory, Memory, SystemIn
 use crate::platform::{Color, PlatformProvider, WindowConfig};
 use crate::roms::RomFile;
 use crate::systems::{System, SystemBuilder};
+use crate::trace::TraceHandler;
 use std::sync::Arc;
 
 const WIDTH: u32 = 32;
@@ -92,6 +93,10 @@ pub struct Easy6502System {
 }
 
 impl System for Easy6502System {
+  fn attach_trace_handler(&mut self, handler: Box<dyn TraceHandler>) {
+    self.cpu.attach_trace_handler(handler);
+  }
+
   fn tick(&mut self) -> Duration {
     Duration::from_secs_f64(1.0 / 20_000.0) * self.cpu.tick().into()
   }

@@ -16,6 +16,7 @@ use crate::{
   },
   platform::{PlatformProvider, WindowConfig},
   systems::System,
+  trace::TraceHandler,
 };
 
 mod keyboard;
@@ -320,6 +321,10 @@ pub struct C64System {
 }
 
 impl System for C64System {
+  fn attach_trace_handler(&mut self, handler: Box<dyn TraceHandler>) {
+    self.cpu.attach_trace_handler(handler);
+  }
+
   fn tick(&mut self) -> Duration {
     Duration::from_secs_f64(1.0 / 1_000_000.0) * self.cpu.tick() as u32
   }

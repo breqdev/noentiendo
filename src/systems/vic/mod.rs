@@ -9,6 +9,7 @@ use crate::memory::{BlockMemory, BranchMemory, NullMemory, NullPort, Port, Syste
 use crate::platform::{PlatformProvider, WindowConfig};
 use crate::roms::RomFile;
 use crate::systems::System;
+use crate::trace::TraceHandler;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -311,6 +312,10 @@ pub struct Vic20System {
 }
 
 impl System for Vic20System {
+  fn attach_trace_handler(&mut self, handler: Box<dyn TraceHandler>) {
+    self.cpu.attach_trace_handler(handler);
+  }
+
   fn tick(&mut self) -> instant::Duration {
     Duration::from_secs_f64(1.0 / 1_000_000.0) * self.cpu.tick() as u32
   }

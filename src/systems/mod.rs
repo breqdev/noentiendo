@@ -1,4 +1,7 @@
-use crate::platform::{PlatformProvider, WindowConfig};
+use crate::{
+  platform::{PlatformProvider, WindowConfig},
+  trace::TraceHandler,
+};
 use instant::Duration;
 use std::sync::Arc;
 
@@ -22,6 +25,9 @@ pub trait SystemBuilder<SystemType, RomRegistry, SystemConfig> {
 
 /// A representation of an emulated system.
 pub trait System {
+  /// Attach a trace handler to the CPU in this sytem.
+  fn attach_trace_handler(&mut self, handler: Box<dyn TraceHandler>);
+
   /// Advance the system by one tick.
   fn tick(&mut self) -> Duration;
 

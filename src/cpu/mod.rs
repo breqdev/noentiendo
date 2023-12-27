@@ -2,6 +2,7 @@ mod execute;
 mod fetch;
 mod registers;
 use crate::memory::{ActiveInterrupt, Memory, SystemInfo};
+use crate::trace::{CpuTrace, TraceHandler};
 use execute::Execute;
 use fetch::Fetch;
 use registers::{flags, Registers};
@@ -23,6 +24,7 @@ pub struct Mos6502 {
   cycle_count: u64,
   cycles_since_poll: u32,
   variant: Mos6502Variant,
+  trace: Option<Box<dyn TraceHandler>>,
 }
 
 /// Read and write from the system's memory.
@@ -142,7 +144,12 @@ impl Mos6502 {
       cycle_count: 0,
       cycles_since_poll: 0,
       variant,
+      trace: None,
     }
+  }
+
+  pub fn attach_trace_handler(&mut self, trace: Box<dyn TraceHandler>) {
+    self.trace = Some(trace);
   }
 
   pub fn reset(&mut self) {
@@ -162,6 +169,15 @@ impl Mos6502 {
   /// Execute a single instruction.
   pub fn tick(&mut self) -> u8 {
     let opcode = self.fetch();
+
+    if let Some(handler) = &mut self.trace {
+      let trace = CpuTrace {
+        opcode,
+        address: self.registers.pc.address() - 1,
+      };
+      handler.handle(&trace);
+    }
+
     match self.execute(opcode) {
       Ok(cycles) => {
         self.cycle_count += cycles as u64;
