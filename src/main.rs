@@ -4,20 +4,11 @@ use libnoentiendo::{
   platform::{SyncPlatform, TextPlatform, WinitPlatform},
   roms::DiskLoadable,
   systems::{
-    aiie::{AiieSystemBuilder, AiieSystemConfig, AiieSystemRoms},
-    basic::BasicSystemBuilder,
-    c64::C64SystemBuilder,
-    c64::C64SystemConfig,
-    c64::C64SystemRoms,
-    easy::Easy6502SystemBuilder,
-    klaus::KlausSystemBuilder,
-    pet::PetSystemBuilder,
-    pet::PetSystemConfig,
-    pet::PetSystemRoms,
-    vic::Vic20SystemBuilder,
-    vic::Vic20SystemConfig,
-    vic::Vic20SystemRoms,
-    SystemBuilder,
+    applei::AppleiSystemBuilder, applei::AppleiSystemConfig, applei::AppleiSystemRoms,
+    basic::BasicSystemBuilder, c64::C64SystemBuilder, c64::C64SystemConfig, c64::C64SystemRoms,
+    easy::Easy6502SystemBuilder, klaus::KlausSystemBuilder, pet::PetSystemBuilder,
+    pet::PetSystemConfig, pet::PetSystemRoms, vic::Vic20SystemBuilder, vic::Vic20SystemConfig,
+    vic::Vic20SystemRoms, SystemBuilder,
   },
 };
 
@@ -32,7 +23,7 @@ enum SystemArg {
   Pet,
   Vic,
   C64,
-  Aiie,
+  Applei,
 }
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq, PartialOrd, Ord, ValueEnum)]
@@ -119,9 +110,9 @@ fn main() {
       C64SystemConfig { mapping },
       platform.provider(),
     ),
-    SystemArg::Aiie => AiieSystemBuilder::build(
-      AiieSystemRoms::from_disk(),
-      AiieSystemConfig {},
+    SystemArg::Applei => AppleiSystemBuilder::build(
+      AppleiSystemRoms::from_disk(),
+      AppleiSystemConfig { mapping },
       platform.provider(),
     ),
   };

@@ -5,7 +5,7 @@ use crate::{
 use instant::Duration;
 use std::sync::Arc;
 
-pub mod aiie;
+pub mod applei;
 pub mod basic;
 pub mod c64;
 pub mod easy;

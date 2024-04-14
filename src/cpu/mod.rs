@@ -109,6 +109,7 @@ pub trait InterruptHandler {
 
 impl InterruptHandler for Mos6502 {
   fn interrupt(&mut self, maskable: bool, break_instr: bool) {
+    return;
     if maskable && !break_instr && self.registers.sr.read(flags::INTERRUPT) {
       return;
     }

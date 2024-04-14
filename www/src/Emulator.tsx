@@ -13,7 +13,7 @@ const Emulator = forwardRef(
       className?: string;
       onReady?: (instance: Noentiendo) => void;
     },
-    ref
+    ref,
   ) => {
     const instance = useRef<Noentiendo>();
     const canvas = useRef<HTMLCanvasElement>(null);
@@ -44,7 +44,7 @@ const Emulator = forwardRef(
     });
 
     return <canvas ref={canvas} className={className} />;
-  }
+  },
 );
 
 export default Emulator;

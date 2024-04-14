@@ -351,7 +351,6 @@ impl Execute for Mos6502 {
 
       // === CONTROL ===
       0x00 => {
-        // BRK
         self.registers.pc.increment();
         self.interrupt(true, true);
         Ok(7)

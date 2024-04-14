@@ -56,7 +56,13 @@ impl PiaPortRegisters {
 
   /// Poll the underlying port for interrupts.
   pub fn poll(&mut self, cycles: u32, info: &SystemInfo) -> bool {
-    self.port.poll(cycles, info)
+    let int = self.port.poll(cycles, info);
+    if int {
+      self.control |= pia_control_bits::C1_ACTIVE_TRANSITION_FLAG;
+    } else {
+      self.control &= !pia_control_bits::C1_ACTIVE_TRANSITION_FLAG;
+    }
+    int
   }
 
   /// Reset the DDR, control register, and underlying port.
@@ -98,16 +104,19 @@ impl Pia {
 
 impl Memory for Pia {
   fn read(&mut self, address: u16) -> u8 {
-    match address % 0x04 {
+    let val = match address % 0x04 {
       0x00 => self.a.read(),
       0x01 => self.a.control,
       0x02 => self.b.read(),
       0x03 => self.b.control,
       _ => unreachable!(),
-    }
+    };
+    //println!("PIA read {:04X} {:02X}", address, val);
+    val
   }
 
   fn write(&mut self, address: u16, value: u8) {
+    println!("PIA write {:04X} {:02X}", address, value);
     match address % 0x04 {
       0x00 => self.a.write(value),
       0x01 => self.a.control = value,
