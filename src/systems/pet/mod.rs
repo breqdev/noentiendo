@@ -51,7 +51,7 @@ impl PetPia1PortA {
 }
 
 impl Port for PetPia1PortA {
-  fn read(&mut self) -> u8 {
+  fn read_data(&mut self) -> u8 {
     0b1000_0000 | self.keyboard_row.get()
     //^         diagnostic mode off
     // ^        IEEE488 (not implemented)
@@ -59,11 +59,11 @@ impl Port for PetPia1PortA {
     //     ^^^^ Keyboard row select
   }
 
-  fn write(&mut self, value: u8) {
+  fn write_data(&mut self, value: u8) {
     self.keyboard_row.set(value & 0b1111);
   }
 
-  fn poll(&mut self, _cycles_since_poll: u64, total_cycle_count: u64) -> bool {
+  fn read_control(&mut self, _cycles_since_poll: u64, total_cycle_count: u64) -> (bool, bool) {
     // let min_elapsed = ((info.cycles_per_second as f64 / 60.0) * (2.0 / 3.0)) as u64;
     let min_elapsed = 0; // TODO: fix
 
@@ -74,21 +74,24 @@ impl Port for PetPia1PortA {
         {
           self.last_draw_cycle = total_cycle_count;
           self.last_draw_instant = Some(Instant::now());
-          true
-          // false
+          (false, true)
         } else {
-          false
+          (false, false)
         }
       }
       None => {
         self.last_draw_instant = Some(Instant::now());
-        false
+        (false, false)
       }
     }
   }
 
   fn reset(&mut self) {
     self.keyboard_row.set(0);
+  }
+
+  fn write_cx2(&mut self, _value: bool) {
+    // TODO: on old PETs, this blanks the screen lol
   }
 }
 
@@ -115,7 +118,7 @@ impl PetPia1PortB {
 }
 
 impl Port for PetPia1PortB {
-  fn read(&mut self) -> u8 {
+  fn read_data(&mut self) -> u8 {
     let row = self.keyboard_row.get();
     let row = KEYBOARD_MAPPING[row as usize % 10];
     let mut value = 0b1111_1111;
@@ -137,13 +140,15 @@ impl Port for PetPia1PortB {
     value
   }
 
-  fn write(&mut self, _value: u8) {}
+  fn write_data(&mut self, _value: u8) {}
 
-  fn poll(&mut self, _cycles_since_poll: u64, _total_cycle_count: u64) -> bool {
-    false
+  fn read_control(&mut self, _cycles_since_poll: u64, _total_cycle_count: u64) -> (bool, bool) {
+    (false, false)
   }
 
   fn reset(&mut self) {}
+
+  fn write_cx2(&mut self, _value: bool) {}
 }
 
 /// Configuration for a Commodore PET system.

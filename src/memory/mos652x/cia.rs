@@ -111,14 +111,10 @@ impl Memory for Cia {
       }
       0x0C => self.shift_register.data,
       0x0D => {
-        // TODO: alarm and shift register flags
-        let value = self
-          .interrupts
-          .read_flags((self.timer_a.interrupt as u8) | (self.timer_b.interrupt as u8) << 1);
+        let value = self.interrupts.read_flags();
 
-        self.timer_a.interrupt = false;
-        self.timer_b.interrupt = false;
-
+        // clear the interrupt flags
+        self.interrupts.clear_flag(value);
         value
       }
       0x0E => {
@@ -209,25 +205,30 @@ impl Memory for Cia {
   }
 
   fn poll(&mut self, cycles_since_poll: u64, total_cycle_count: u64) -> ActiveInterrupt {
-    if self.timer_a.poll(cycles_since_poll, total_cycle_count)
-      && (self.interrupts.interrupt_enable & interrupt_bits::TIMER_A) != 0
-    {
-      return ActiveInterrupt::IRQ;
+    let mut active_interrupt = ActiveInterrupt::None;
+
+    if self.timer_a.poll(cycles_since_poll, total_cycle_count) {
+      self.interrupts.set_flag(interrupt_bits::TIMER_A);
+
+      if (self.interrupts.interrupt_enable & interrupt_bits::TIMER_A) != 0 {
+        active_interrupt = ActiveInterrupt::IRQ;
+      }
     }
 
-    if self.timer_b.poll(cycles_since_poll, total_cycle_count)
-      && (self.interrupts.interrupt_enable & interrupt_bits::TIMER_B) != 0
-    {
-      return ActiveInterrupt::IRQ;
+    if self.timer_b.poll(cycles_since_poll, total_cycle_count) {
+      self.interrupts.set_flag(interrupt_bits::TIMER_B);
+
+      if (self.interrupts.interrupt_enable & interrupt_bits::TIMER_B) != 0 {
+        active_interrupt = ActiveInterrupt::IRQ;
+      }
     }
 
-    if self.a.poll(cycles_since_poll, total_cycle_count)
-      || self.b.poll(cycles_since_poll, total_cycle_count)
-    {
-      return ActiveInterrupt::IRQ;
-    }
+    let (_ca1, _ca2) = self.a.poll(cycles_since_poll, total_cycle_count);
+    let (_cb1, _cb2) = self.b.poll(cycles_since_poll, total_cycle_count);
 
-    ActiveInterrupt::None
+    // TODO: stuff based on ca1, ca2, cb1, cb2
+
+    active_interrupt
   }
 }
 

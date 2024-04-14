@@ -27,7 +27,7 @@ impl Memory for Mos6510Port {
   fn read(&mut self, address: u16) -> u8 {
     match address % 2 {
       0 => self.ddr,
-      1 => (self.port.read() & !self.ddr) | (self.writes & self.ddr),
+      1 => (self.port.read_data() & !self.ddr) | (self.writes & self.ddr),
       _ => unreachable!(),
     }
   }
@@ -36,11 +36,11 @@ impl Memory for Mos6510Port {
     match address % 2 {
       0 => {
         self.ddr = value;
-        self.port.write(self.writes & self.ddr);
+        self.port.write_data(self.writes & self.ddr);
       }
       1 => {
         self.writes = value;
-        self.port.write(value & self.ddr);
+        self.port.write_data(value & self.ddr);
       }
       _ => unreachable!(),
     }
@@ -50,10 +50,7 @@ impl Memory for Mos6510Port {
     self.port.reset();
   }
 
-  fn poll(&mut self, cycles_since_poll: u64, total_cycle_count: u64) -> ActiveInterrupt {
-    match self.port.poll(cycles_since_poll, total_cycle_count) {
-      true => ActiveInterrupt::IRQ,
-      false => ActiveInterrupt::None,
-    }
+  fn poll(&mut self, _cycles_since_poll: u64, _total_cycle_count: u64) -> ActiveInterrupt {
+    ActiveInterrupt::None
   }
 }
