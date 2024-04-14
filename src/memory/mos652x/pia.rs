@@ -68,7 +68,7 @@ impl PiaPortRegisters {
       // CX1
       if cx1 != prev_cx1 {
         let direction = self.control & pia_control_bits::C1_ACTIVE_TRANSITION;
-        if (direction == 0 && cx1 == false) || (direction != 0 && cx1 == true) {
+        if (direction == 0 && !cx1) || (direction != 0 && cx1) {
           // matching edge detected
           self.control |= pia_control_bits::C1_ACTIVE_TRANSITION_FLAG;
 
@@ -83,7 +83,7 @@ impl PiaPortRegisters {
         // input
         if cx2 != prev_cx2 {
           let direction = self.control & pia_control_bits::C2_INPUT_ACTIVE_TRANSITION;
-          if (direction == 0 && cx2 == false) || (direction != 0 && cx2 == true) {
+          if (direction == 0 && !cx2) || (direction != 0 && cx2) {
             // matching edge detected
             self.control |= pia_control_bits::C2_ACTIVE_TRANSITION_FLAG;
 

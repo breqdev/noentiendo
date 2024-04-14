@@ -213,17 +213,16 @@ impl Memory for Via {
       }
     }
 
-    if self.pcr & pcr_control_bits::CA2_DIRECTION != 0 {
-      if (self.pcr & pcr_control_bits::CA2_INPUT_ACTIVE_TRANSITION == 0
+    if (self.pcr & pcr_control_bits::CA2_DIRECTION != 0)
+      && (self.pcr & pcr_control_bits::CA2_INPUT_ACTIVE_TRANSITION == 0
         && ca2 == ActiveTransition::Rising)
-        || (self.pcr & pcr_control_bits::CA2_INPUT_ACTIVE_TRANSITION != 0
-          && ca2 == ActiveTransition::Falling)
-      {
-        self.interrupts.set_flag(interrupt_bits::CA2);
+      || (self.pcr & pcr_control_bits::CA2_INPUT_ACTIVE_TRANSITION != 0
+        && ca2 == ActiveTransition::Falling)
+    {
+      self.interrupts.set_flag(interrupt_bits::CA2);
 
-        if self.interrupts.is_enabled(interrupt_bits::CA2) {
-          active_interrupt = ActiveInterrupt::IRQ;
-        }
+      if self.interrupts.is_enabled(interrupt_bits::CA2) {
+        active_interrupt = ActiveInterrupt::IRQ;
       }
     }
 
@@ -238,17 +237,16 @@ impl Memory for Via {
       }
     }
 
-    if self.pcr & pcr_control_bits::CB2_DIRECTION != 0 {
-      if (self.pcr & pcr_control_bits::CB2_INPUT_ACTIVE_TRANSITION == 0
+    if (self.pcr & pcr_control_bits::CB2_DIRECTION != 0)
+      && (self.pcr & pcr_control_bits::CB2_INPUT_ACTIVE_TRANSITION == 0
         && cb2 == ActiveTransition::Rising)
-        || (self.pcr & pcr_control_bits::CB2_INPUT_ACTIVE_TRANSITION != 0
-          && cb2 == ActiveTransition::Falling)
-      {
-        self.interrupts.set_flag(interrupt_bits::CB2);
+      || (self.pcr & pcr_control_bits::CB2_INPUT_ACTIVE_TRANSITION != 0
+        && cb2 == ActiveTransition::Falling)
+    {
+      self.interrupts.set_flag(interrupt_bits::CB2);
 
-        if self.interrupts.is_enabled(interrupt_bits::CB2) {
-          active_interrupt = ActiveInterrupt::IRQ;
-        }
+      if self.interrupts.is_enabled(interrupt_bits::CB2) {
+        active_interrupt = ActiveInterrupt::IRQ;
       }
     }
 
