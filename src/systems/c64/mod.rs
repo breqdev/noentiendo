@@ -12,7 +12,9 @@ use crate::{
     KeyAdapter, KeyMappingStrategy, SymbolAdapter,
   },
   memory::{
-    mos652x::Cia, BankedMemory, BlockMemory, BranchMemory, Mos6510Port, NullMemory, NullPort, Port,
+    mos6510::{Mos6510Port, Mos6510PortInterface},
+    mos652x::{Cia, NullPort, Port},
+    BankedMemory, BlockMemory, BranchMemory, NullMemory,
   },
   platform::{PlatformProvider, WindowConfig},
   systems::System,
@@ -51,19 +53,21 @@ impl C64Cia1PortA {
 }
 
 impl Port for C64Cia1PortA {
-  fn read(&mut self) -> u8 {
+  fn read_data(&mut self) -> u8 {
     self.keyboard_row.get()
   }
 
-  fn write(&mut self, value: u8) {
+  fn write_data(&mut self, value: u8) {
     self.keyboard_row.set(value);
   }
 
-  fn poll(&mut self, _cycles_since_poll: u64, _total_cycle_count: u64) -> bool {
-    false
+  fn read_control(&mut self, _cycles_since_poll: u64, _total_cycle_count: u64) -> (bool, bool) {
+    (false, false)
   }
 
   fn reset(&mut self) {}
+
+  fn write_cx2(&mut self, _value: bool) {}
 }
 
 /// Port B on the first CIA chip on the C64 deals with reading columns of the keyboard matrix.
@@ -90,7 +94,7 @@ impl C64Cia1PortB {
 }
 
 impl Port for C64Cia1PortB {
-  fn read(&mut self) -> u8 {
+  fn read_data(&mut self) -> u8 {
     let row_mask = self.keyboard_row.get();
 
     let mut value = 0b1111_1111;
@@ -115,15 +119,17 @@ impl Port for C64Cia1PortB {
     value
   }
 
-  fn write(&mut self, _value: u8) {
+  fn write_data(&mut self, _value: u8) {
     panic!("Tried to write to keyboard row");
   }
 
-  fn poll(&mut self, _cycles_since_poll: u64, _total_cycle_count: u64) -> bool {
-    false
+  fn read_control(&mut self, _cycles_since_poll: u64, _total_cycle_count: u64) -> (bool, bool) {
+    (false, false)
   }
 
   fn reset(&mut self) {}
+
+  fn write_cx2(&mut self, _value: bool) {}
 }
 
 /// Bank switching implementation performed using the 6510's I/O port.
@@ -150,7 +156,7 @@ impl C64BankSwitching {
   }
 }
 
-impl Port for C64BankSwitching {
+impl Mos6510PortInterface for C64BankSwitching {
   fn read(&mut self) -> u8 {
     (self.loram as u8) | (self.hiram as u8) << 1 | (self.charen as u8) << 2
   }
@@ -186,10 +192,6 @@ impl Port for C64BankSwitching {
 
     // Region 7: Kernal ROM or RAM
     self.selectors[5].set(if !self.hiram { 1 } else { 0 });
-  }
-
-  fn poll(&mut self, _cycles_since_poll: u64, _total_cycle_count: u64) -> bool {
-    false
   }
 
   fn reset(&mut self) {
@@ -261,9 +263,10 @@ impl BuildableSystem<C64SystemRoms, C64SystemConfig> for C64System {
         config.mapping,
         platform.clone(),
       )),
+      true,
     );
 
-    let cia_2 = Cia::new(Box::new(NullPort::new()), Box::new(NullPort::new()));
+    let cia_2 = Cia::new(Box::new(NullPort::new()), Box::new(NullPort::new()), true);
 
     let region6 = BankedMemory::new(selector6.clone())
       .bank(

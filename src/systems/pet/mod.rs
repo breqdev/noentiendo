@@ -3,8 +3,8 @@ use crate::cpu::{
   Cpu,
 };
 use crate::keyboard::{KeyAdapter, KeyMappingStrategy, SymbolAdapter};
-use crate::memory::mos652x::{Pia, Via};
-use crate::memory::{BlockMemory, BranchMemory, NullMemory, NullPort, Port};
+use crate::memory::mos652x::{NullPort, Pia, Port, Via};
+use crate::memory::{BlockMemory, BranchMemory, NullMemory};
 use crate::platform::{Color, PlatformProvider, WindowConfig};
 use crate::systems::{BuildableSystem, System};
 use instant::Instant;
@@ -34,6 +34,7 @@ pub struct PetPia1PortA {
   keyboard_row: Rc<Cell<u8>>,
   last_draw_instant: Option<Instant>,
   last_draw_cycle: u64,
+  blank_screen: Rc<Cell<bool>>,
 }
 
 impl PetPia1PortA {
@@ -42,16 +43,21 @@ impl PetPia1PortA {
       keyboard_row: Rc::new(Cell::new(0)),
       last_draw_instant: None,
       last_draw_cycle: 0,
+      blank_screen: Rc::new(Cell::new(false)),
     }
   }
 
   pub fn get_keyboard_row(&self) -> Rc<Cell<u8>> {
     self.keyboard_row.clone()
   }
+
+  pub fn get_blank_screen(&self) -> Rc<Cell<bool>> {
+    self.blank_screen.clone()
+  }
 }
 
 impl Port for PetPia1PortA {
-  fn read(&mut self) -> u8 {
+  fn read_data(&mut self) -> u8 {
     0b1000_0000 | self.keyboard_row.get()
     //^         diagnostic mode off
     // ^        IEEE488 (not implemented)
@@ -59,11 +65,11 @@ impl Port for PetPia1PortA {
     //     ^^^^ Keyboard row select
   }
 
-  fn write(&mut self, value: u8) {
+  fn write_data(&mut self, value: u8) {
     self.keyboard_row.set(value & 0b1111);
   }
 
-  fn poll(&mut self, _cycles_since_poll: u64, total_cycle_count: u64) -> bool {
+  fn read_control(&mut self, _cycles_since_poll: u64, total_cycle_count: u64) -> (bool, bool) {
     // let min_elapsed = ((info.cycles_per_second as f64 / 60.0) * (2.0 / 3.0)) as u64;
     let min_elapsed = 0; // TODO: fix
 
@@ -74,21 +80,27 @@ impl Port for PetPia1PortA {
         {
           self.last_draw_cycle = total_cycle_count;
           self.last_draw_instant = Some(Instant::now());
-          true
-          // false
+          (false, true)
         } else {
-          false
+          (false, false)
         }
       }
       None => {
         self.last_draw_instant = Some(Instant::now());
-        false
+        (false, false)
       }
     }
   }
 
   fn reset(&mut self) {
     self.keyboard_row.set(0);
+  }
+
+  fn write_cx2(&mut self, value: bool) {
+    // On old PETs, this blanks the screen
+    // ("Killer Poke")
+    println!("poke!");
+    self.blank_screen.set(!value);
   }
 }
 
@@ -115,7 +127,7 @@ impl PetPia1PortB {
 }
 
 impl Port for PetPia1PortB {
-  fn read(&mut self) -> u8 {
+  fn read_data(&mut self) -> u8 {
     let row = self.keyboard_row.get();
     let row = KEYBOARD_MAPPING[row as usize % 10];
     let mut value = 0b1111_1111;
@@ -137,13 +149,15 @@ impl Port for PetPia1PortB {
     value
   }
 
-  fn write(&mut self, _value: u8) {}
+  fn write_data(&mut self, _value: u8) {}
 
-  fn poll(&mut self, _cycles_since_poll: u64, _total_cycle_count: u64) -> bool {
-    false
+  fn read_control(&mut self, _cycles_since_poll: u64, _total_cycle_count: u64) -> (bool, bool) {
+    (false, false)
   }
 
   fn reset(&mut self) {}
+
+  fn write_cx2(&mut self, _value: bool) {}
 }
 
 /// Configuration for a Commodore PET system.
@@ -174,10 +188,11 @@ impl BuildableSystem<PetSystemRoms, PetSystemConfig> for PetSystem {
     let editor_rom = BlockMemory::from_file(0x1000, roms.editor);
 
     let port_a = PetPia1PortA::new();
+    let blank_screen = port_a.get_blank_screen();
     let port_b = PetPia1PortB::new(port_a.get_keyboard_row(), config.mapping, platform);
-    let pia1 = Pia::new(Box::new(port_a), Box::new(port_b));
-    let pia2 = Pia::new(Box::new(NullPort::new()), Box::new(NullPort::new()));
-    let via = Via::new(Box::new(NullPort::new()), Box::new(NullPort::new()));
+    let pia1 = Pia::new(Box::new(port_a), Box::new(port_b), true);
+    let pia2 = Pia::new(Box::new(NullPort::new()), Box::new(NullPort::new()), true);
+    let via = Via::new(Box::new(NullPort::new()), Box::new(NullPort::new()), true);
 
     let kernel_rom = BlockMemory::from_file(0x1000, roms.kernal);
 
@@ -199,6 +214,7 @@ impl BuildableSystem<PetSystemRoms, PetSystemConfig> for PetSystem {
     Box::new(PetSystem {
       cpu,
       characters: roms.character.get_data(),
+      blank_screen,
     })
   }
 }
@@ -207,6 +223,7 @@ impl BuildableSystem<PetSystemRoms, PetSystemConfig> for PetSystem {
 pub struct PetSystem {
   cpu: Mos6502,
   characters: Vec<u8>,
+  blank_screen: Rc<Cell<bool>>,
 }
 
 impl System for PetSystem {
@@ -223,6 +240,11 @@ impl System for PetSystem {
   }
 
   fn render(&mut self, framebuffer: &mut [u8], config: WindowConfig) {
+    if self.blank_screen.get() {
+      framebuffer.iter_mut().for_each(|x| *x = 0);
+      return;
+    }
+
     for y in 0..HEIGHT {
       for x in 0..WIDTH {
         let index = (y * WIDTH + x) as u16;

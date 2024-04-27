@@ -1,12 +1,19 @@
 mod cia;
 mod pia;
+mod port;
 mod via;
 
 pub use cia::Cia;
 pub use pia::Pia;
+pub use port::{NullPort, Port};
 pub use via::Via;
 
-use crate::memory::Port;
+#[derive(PartialEq)]
+pub enum ActiveTransition {
+  Rising,
+  Falling,
+  None,
+}
 
 /// A port and its associated registers on the MOS 6522 VIA or MOS 6526 CIA.
 pub struct PortRegisters {
@@ -21,6 +28,9 @@ pub struct PortRegisters {
 
   /// Latch enable: Present on the MOS 6522 VIA.
   latch_enabled: bool,
+
+  /// Previous state of the CX1 and CX2 lines (if any). Used to detect rising and falling edges.
+  cx_lines: Option<(bool, bool)>,
 }
 
 impl PortRegisters {
@@ -30,23 +40,51 @@ impl PortRegisters {
       writes: 0,
       ddr: 0,
       latch_enabled: false,
+      cx_lines: None,
     }
   }
 
   /// Read from the port, respecting the DDR.
   pub fn read(&mut self) -> u8 {
-    (self.port.read() & !self.ddr) | (self.writes & self.ddr)
+    (self.port.read_data() & !self.ddr) | (self.writes & self.ddr)
   }
 
   /// Write to the port, respecting the DDR.
   pub fn write(&mut self, value: u8) {
     self.writes = value;
-    self.port.write(value & self.ddr);
+    self.port.write_data(value & self.ddr);
   }
 
   /// Poll the underlying port for interrupts.
-  pub fn poll(&mut self, cycles_since_poll: u64, total_cycle_count: u64) -> bool {
-    self.port.poll(cycles_since_poll, total_cycle_count)
+  /// Returns if an edge is detected on either CX1 or CX2.
+  pub fn poll(
+    &mut self,
+    cycles_since_poll: u64,
+    total_cycle_count: u64,
+  ) -> (ActiveTransition, ActiveTransition) {
+    let (cx1, cx2) = self.port.read_control(cycles_since_poll, total_cycle_count);
+
+    if let Some((prev_cx1, prev_cx2)) = self.cx_lines {
+      let cx1_transition = match (prev_cx1, cx1) {
+        (false, true) => ActiveTransition::Rising,
+        (true, false) => ActiveTransition::Falling,
+        _ => ActiveTransition::None,
+      };
+
+      let cx2_transition = match (prev_cx2, cx2) {
+        (false, true) => ActiveTransition::Rising,
+        (true, false) => ActiveTransition::Falling,
+        _ => ActiveTransition::None,
+      };
+
+      self.cx_lines = Some((cx1, cx2));
+
+      (cx1_transition, cx2_transition)
+    } else {
+      self.cx_lines = Some((cx1, cx2));
+
+      (ActiveTransition::None, ActiveTransition::None)
+    }
   }
 
   /// Reset the port to its initial state.
@@ -97,9 +135,6 @@ pub struct Timer {
   /// signed integer since polling the timer does not happen at every cycle.
   counter: i32,
 
-  /// Whether the timer's interrupt flag is set.
-  interrupt: bool,
-
   /// If false, the timer will fire once; if true, it will load the latch into the counter and keep going
   continuous: bool,
 
@@ -118,7 +153,6 @@ impl Timer {
     Self {
       latch: 0,
       counter: 0,
-      interrupt: false,
       continuous: false,
       running: true,
       output: TimerOutput::None,
@@ -142,7 +176,6 @@ impl Timer {
 
       if self.counter <= 0 {
         // The counter underflowed
-        self.interrupt = true;
         true
       } else {
         false
@@ -197,7 +230,6 @@ impl Timer {
   fn reset(&mut self) {
     self.latch = 0;
     self.counter = 0;
-    self.interrupt = false;
     self.continuous = false;
     self.running = true;
     self.output = TimerOutput::None;
@@ -238,19 +270,23 @@ impl ShiftRegister {
 /// Registers for interrupt flags and interrupt enable bits.
 /// Each bit from 0 to 6 corresponds to an interrupt source.
 pub struct InterruptRegister {
-  /// The current state of which interrupts are enabled.
+  /// The current state of which interrupts are enabled (to trigger IRQs).
   /// If a bit is set, the corresponding interrupt is enabled.
   pub interrupt_enable: u8,
+
+  /// The current state of which interrupts are flagged.
+  /// Flagged interrupts are cleared on read.
+  pub interrupt_flags: u8,
 }
 
 impl InterruptRegister {
   /// Read the apparent value of the interrupt register, based on the provided interrupt enable bits.
-  pub fn read_flags(&self, mut value: u8) -> u8 {
-    if (value & self.interrupt_enable) != 0 {
-      value |= 0x80;
+  pub fn read_flags(&self) -> u8 {
+    if (self.interrupt_flags & self.interrupt_enable) != 0 {
+      self.interrupt_flags | 0x80
+    } else {
+      self.interrupt_flags
     }
-
-    value
   }
 
   /// Read the value of the interrupt enable register.
@@ -273,16 +309,28 @@ impl InterruptRegister {
   pub fn is_enabled(&self, interrupt: u8) -> bool {
     (self.interrupt_enable & interrupt) != 0
   }
+
+  /// Set the specified interrupt flag (after an interrupt occurred).
+  pub fn set_flag(&mut self, interrupt: u8) {
+    self.interrupt_flags |= interrupt;
+  }
+
+  /// Clear the specified interrupt flag (after it has been serviced).
+  pub fn clear_flag(&mut self, interrupt: u8) {
+    self.interrupt_flags &= !interrupt;
+  }
 }
 
 impl InterruptRegister {
   fn new() -> Self {
     Self {
       interrupt_enable: 0,
+      interrupt_flags: 0,
     }
   }
 
   fn reset(&mut self) {
     self.interrupt_enable = 0;
+    self.interrupt_flags = 0;
   }
 }

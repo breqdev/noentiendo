@@ -7,8 +7,8 @@ use crate::keyboard::{
   commodore::{C64KeyboardAdapter, C64SymbolAdapter},
   KeyAdapter, KeyMappingStrategy, SymbolAdapter,
 };
-use crate::memory::mos652x::Via;
-use crate::memory::{BlockMemory, BranchMemory, NullMemory, NullPort, Port};
+use crate::memory::mos652x::{NullPort, Port, Via};
+use crate::memory::{BlockMemory, BranchMemory, NullMemory};
 use crate::platform::{PlatformProvider, WindowConfig};
 use crate::roms::RomFile;
 use crate::systems::System;
@@ -126,7 +126,7 @@ impl VicVia1PortA {
 }
 
 impl Port for VicVia1PortA {
-  fn read(&mut self) -> u8 {
+  fn read_data(&mut self) -> u8 {
     let joystick = self.platform.get_joystick_state();
 
     let pin_0 = !joystick.up;
@@ -138,13 +138,15 @@ impl Port for VicVia1PortA {
     (pin_0 as u8) << 2 | (pin_1 as u8) << 3 | (pin_2 as u8) << 4 | (lightpen_fire as u8) << 5
   }
 
-  fn write(&mut self, _value: u8) {}
+  fn write_data(&mut self, _value: u8) {}
 
-  fn poll(&mut self, _cycles_since_poll: u64, _total_cycle_count: u64) -> bool {
-    false
+  fn read_control(&mut self, _cycles_since_poll: u64, _total_cycle_count: u64) -> (bool, bool) {
+    (false, false)
   }
 
   fn reset(&mut self) {}
+
+  fn write_cx2(&mut self, _value: bool) {}
 }
 
 /// Port B on the second VIA chip.
@@ -170,19 +172,21 @@ impl VicVia2PortB {
 }
 
 impl Port for VicVia2PortB {
-  fn read(&mut self) -> u8 {
+  fn read_data(&mut self) -> u8 {
     self.keyboard_col.get() | (self.joy_pin_3.get() as u8) << 7
   }
 
-  fn write(&mut self, value: u8) {
+  fn write_data(&mut self, value: u8) {
     self.keyboard_col.set(value);
   }
 
-  fn poll(&mut self, _cycles_since_poll: u64, _total_cycle_count: u64) -> bool {
-    false
+  fn read_control(&mut self, _cycles_since_poll: u64, _total_cycle_count: u64) -> (bool, bool) {
+    (false, false)
   }
 
   fn reset(&mut self) {}
+
+  fn write_cx2(&mut self, _value: bool) {}
 }
 
 /// Port A on the second VIA chip.
@@ -210,7 +214,7 @@ impl VicVia2PortA {
 }
 
 impl Port for VicVia2PortA {
-  fn read(&mut self) -> u8 {
+  fn read_data(&mut self) -> u8 {
     let col_mask = self.keyboard_col.get();
 
     let mut value = 0b1111_1111;
@@ -235,13 +239,15 @@ impl Port for VicVia2PortA {
     value
   }
 
-  fn write(&mut self, _value: u8) {}
+  fn write_data(&mut self, _value: u8) {}
 
-  fn poll(&mut self, _cycles_since_poll: u64, _total_cycle_count: u64) -> bool {
-    false
+  fn read_control(&mut self, _cycles_since_poll: u64, _total_cycle_count: u64) -> (bool, bool) {
+    (false, false)
   }
 
   fn reset(&mut self) {}
+
+  fn write_cx2(&mut self, _value: bool) {}
 }
 
 /// Configuration for a VIC-20 system.
@@ -264,8 +270,8 @@ impl BuildableSystem<Vic20SystemRoms, Vic20SystemConfig> for Vic20System {
     let v2b = VicVia2PortB::new(v1a.get_joy_pin_3());
     let v2a = VicVia2PortA::new(v2b.get_keyboard_col(), config.mapping, platform);
 
-    let via1 = Via::new(Box::new(v1a), Box::new(NullPort::new()));
-    let via2 = Via::new(Box::new(v2a), Box::new(v2b));
+    let via1 = Via::new(Box::new(v1a), Box::new(NullPort::new()), true);
+    let via2 = Via::new(Box::new(v2a), Box::new(v2b), true);
 
     let basic_rom = BlockMemory::from_file(0x2000, roms.basic);
     let kernel_rom = BlockMemory::from_file(0x2000, roms.kernal);

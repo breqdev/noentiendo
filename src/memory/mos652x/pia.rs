@@ -1,4 +1,4 @@
-use crate::memory::{ActiveInterrupt, Memory, Port};
+use crate::memory::{mos652x::Port, ActiveInterrupt, Memory};
 
 // MOS 6520
 
@@ -13,8 +13,11 @@ struct PiaPortRegisters {
   /// Data direction register. Each bit controls whether the line is an input (0) or output (1)
   ddr: u8,
 
-  // Control register. Each bit has a specific function.
+  /// Control register. Each bit has a specific function.
   pub control: u8,
+
+  /// Previous state of the CX1 and CX2 lines (if any). Used to detect rising and falling edges.
+  cx_lines: Option<(bool, bool)>,
 }
 
 impl PiaPortRegisters {
@@ -25,6 +28,7 @@ impl PiaPortRegisters {
       writes: 0,
       ddr: 0,
       control: 0,
+      cx_lines: None,
     }
   }
 
@@ -35,7 +39,7 @@ impl PiaPortRegisters {
   /// the written value.
   pub fn read(&mut self) -> u8 {
     if self.control & pia_control_bits::DDR_SELECT != 0 {
-      (self.port.read() & !self.ddr) | (self.writes & self.ddr)
+      (self.port.read_data() & !self.ddr) | (self.writes & self.ddr)
     } else {
       self.ddr
     }
@@ -48,7 +52,7 @@ impl PiaPortRegisters {
   pub fn write(&mut self, value: u8) {
     if self.control & pia_control_bits::DDR_SELECT != 0 {
       self.writes = value;
-      self.port.write(value & self.ddr);
+      self.port.write_data(value & self.ddr);
     } else {
       self.ddr = value;
     }
@@ -56,7 +60,43 @@ impl PiaPortRegisters {
 
   /// Poll the underlying port for interrupts.
   pub fn poll(&mut self, cycles_since_poll: u64, total_cycle_count: u64) -> bool {
-    self.port.poll(cycles_since_poll, total_cycle_count)
+    let (cx1, cx2) = self.port.read_control(cycles_since_poll, total_cycle_count);
+
+    let mut interrupt = false;
+
+    if let Some((prev_cx1, prev_cx2)) = self.cx_lines {
+      // CX1
+      if cx1 != prev_cx1 {
+        let direction = self.control & pia_control_bits::C1_ACTIVE_TRANSITION;
+        if (direction == 0 && !cx1) || (direction != 0 && cx1) {
+          // matching edge detected
+          self.control |= pia_control_bits::C1_ACTIVE_TRANSITION_FLAG;
+
+          if self.control & pia_control_bits::C1_INTERRUPT_ENABLE != 0 {
+            interrupt = true;
+          }
+        }
+      }
+
+      // CX2
+      if (pia_control_bits::C2_DIRECTION & self.control) != 0 {
+        // input
+        if cx2 != prev_cx2 {
+          let direction = self.control & pia_control_bits::C2_INPUT_ACTIVE_TRANSITION;
+          if (direction == 0 && !cx2) || (direction != 0 && cx2) {
+            // matching edge detected
+            self.control |= pia_control_bits::C2_ACTIVE_TRANSITION_FLAG;
+
+            if self.control & pia_control_bits::C2_INPUT_INTERRUPT_ENABLE != 0 {
+              interrupt = true;
+            }
+          }
+        }
+      }
+    }
+
+    self.cx_lines = Some((cx1, cx2));
+    interrupt
   }
 
   /// Reset the DDR, control register, and underlying port.
@@ -71,12 +111,16 @@ impl PiaPortRegisters {
 #[allow(dead_code)]
 /// The meanings of each bit in the control register.
 pub mod pia_control_bits {
-  pub const C1_ACTIVE_TRANSITION_FLAG: u8 = 0b10000000; // 1 = 0->1, 0 = 1->0
+  pub const C1_ACTIVE_TRANSITION_FLAG: u8 = 0b10000000;
   pub const C2_ACTIVE_TRANSITION_FLAG: u8 = 0b01000000;
   pub const C2_DIRECTION: u8 = 0b00100000; // 1 = output, 0 = input
-  pub const C2_CONTROL: u8 = 0b00011000; // ???
+  pub const C2_OUTPUT_MANUAL: u8 = 0b00010000; // 0 = pulse, 1 = manual
+  pub const C2_OUTPUT_TYPE: u8 = 0b00001000; // just read the datasheet for this one
+  pub const C2_INPUT_ACTIVE_TRANSITION: u8 = 0b00010000; // 0 = negative (falling), 1 = positive (rising)
+  pub const C2_INPUT_INTERRUPT_ENABLE: u8 = 0b00001000; // 0 = disable IRQs, 1 = enable IRQs
   pub const DDR_SELECT: u8 = 0b00000100; // enable accessing DDR
-  pub const C1_CONTROL: u8 = 0b00000011; // interrupt status control
+  pub const C1_ACTIVE_TRANSITION: u8 = 0b0000010; // 0 = negative (falling), 1 = positive (rising)
+  pub const C1_INTERRUPT_ENABLE: u8 = 0b00000001; // 0 = disable IRQs, 1 = enable IRQs
 }
 
 /// The MOS 6520 Peripheral Interface Adapter (PIA), containing two ports and
@@ -84,14 +128,16 @@ pub mod pia_control_bits {
 pub struct Pia {
   a: PiaPortRegisters,
   b: PiaPortRegisters,
+  interrupt_connected: bool,
 }
 
 impl Pia {
   /// Create a new PIA with the two given port implementations.
-  pub fn new(a: Box<dyn Port>, b: Box<dyn Port>) -> Self {
+  pub fn new(a: Box<dyn Port>, b: Box<dyn Port>, interrupt_connected: bool) -> Self {
     Self {
       a: PiaPortRegisters::new(a),
       b: PiaPortRegisters::new(b),
+      interrupt_connected,
     }
   }
 }
@@ -110,9 +156,25 @@ impl Memory for Pia {
   fn write(&mut self, address: u16, value: u8) {
     match address % 0x04 {
       0x00 => self.a.write(value),
-      0x01 => self.a.control = value,
+      0x01 => {
+        self.a.control = value;
+        if self.a.control & pia_control_bits::C2_DIRECTION != 0 {
+          self
+            .a
+            .port
+            .write_cx2(self.a.control & pia_control_bits::C2_OUTPUT_TYPE != 0);
+        }
+      }
       0x02 => self.b.write(value),
-      0x03 => self.b.control = value,
+      0x03 => {
+        self.b.control = value;
+        if self.b.control & pia_control_bits::C2_DIRECTION != 0 {
+          self
+            .b
+            .port
+            .write_cx2(self.b.control & pia_control_bits::C2_OUTPUT_TYPE != 0);
+        }
+      }
       _ => unreachable!(),
     }
   }
@@ -126,7 +188,7 @@ impl Memory for Pia {
     let a = self.a.poll(cycles_since_poll, total_cycle_count);
     let b = self.b.poll(cycles_since_poll, total_cycle_count);
 
-    if a || b {
+    if self.interrupt_connected && (a || b) {
       ActiveInterrupt::IRQ
     } else {
       ActiveInterrupt::None
@@ -136,13 +198,13 @@ impl Memory for Pia {
 
 #[cfg(test)]
 mod tests {
-  use crate::memory::NullPort;
+  use crate::memory::mos652x::NullPort;
 
   use super::*;
 
   #[test]
   fn test_read() {
-    let mut pia = Pia::new(Box::new(NullPort::new()), Box::new(NullPort::new()));
+    let mut pia = Pia::new(Box::new(NullPort::new()), Box::new(NullPort::new()), true);
 
     // deselect the DDR
     pia.write(0x01, pia_control_bits::DDR_SELECT);
@@ -166,7 +228,7 @@ mod tests {
 
   #[test]
   fn test_write() {
-    let mut pia = Pia::new(Box::new(NullPort::new()), Box::new(NullPort::new()));
+    let mut pia = Pia::new(Box::new(NullPort::new()), Box::new(NullPort::new()), true);
 
     // deselect the DDR
     pia.write(0x01, pia_control_bits::DDR_SELECT);
