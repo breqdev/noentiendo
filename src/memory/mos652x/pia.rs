@@ -1,4 +1,4 @@
-use crate::memory::{ActiveInterrupt, Memory, Port};
+use crate::memory::{mos652x::Port, ActiveInterrupt, Memory};
 
 // MOS 6520
 
@@ -180,7 +180,7 @@ impl Memory for Pia {
 
 #[cfg(test)]
 mod tests {
-  use crate::memory::NullPort;
+  use crate::memory::mos652x::NullPort;
 
   use super::*;
 

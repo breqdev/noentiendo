@@ -1,9 +1,15 @@
-use super::{ActiveInterrupt, Memory, Port};
+use super::{ActiveInterrupt, Memory};
+
+pub trait Mos6510PortInterface {
+  fn reset(&mut self);
+  fn read(&mut self) -> u8;
+  fn write(&mut self, value: u8);
+}
 
 /// Represents the port built into a MOS 6510 processor, mapped to memory addresses 0x0000 (for the DDR) and 0x0001 (for the port itself).
 pub struct Mos6510Port {
   /// The port itself.
-  port: Box<dyn Port>,
+  port: Box<dyn Mos6510PortInterface>,
 
   /// If the DDR is write, the current written value.
   writes: u8,
@@ -14,7 +20,7 @@ pub struct Mos6510Port {
 
 impl Mos6510Port {
   /// Create a new MOS 6510 port with the given port.
-  pub fn new(port: Box<dyn Port>) -> Self {
+  pub fn new(port: Box<dyn Mos6510PortInterface>) -> Self {
     Self {
       port,
       writes: 0,
@@ -27,7 +33,7 @@ impl Memory for Mos6510Port {
   fn read(&mut self, address: u16) -> u8 {
     match address % 2 {
       0 => self.ddr,
-      1 => (self.port.read_data() & !self.ddr) | (self.writes & self.ddr),
+      1 => (self.port.read() & !self.ddr) | (self.writes & self.ddr),
       _ => unreachable!(),
     }
   }
@@ -36,11 +42,11 @@ impl Memory for Mos6510Port {
     match address % 2 {
       0 => {
         self.ddr = value;
-        self.port.write_data(self.writes & self.ddr);
+        self.port.write(self.writes & self.ddr);
       }
       1 => {
         self.writes = value;
-        self.port.write_data(value & self.ddr);
+        self.port.write(value & self.ddr);
       }
       _ => unreachable!(),
     }

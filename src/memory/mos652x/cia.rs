@@ -1,6 +1,6 @@
 use crate::memory::{
-  mos652x::{InterruptRegister, PortRegisters, ShiftRegister, Timer},
-  ActiveInterrupt, Memory, Port,
+  mos652x::{InterruptRegister, Port, PortRegisters, ShiftRegister, Timer},
+  ActiveInterrupt, Memory,
 };
 
 struct TimeRegisters {
@@ -234,7 +234,7 @@ impl Memory for Cia {
 
 #[cfg(test)]
 mod tests {
-  use crate::memory::NullPort;
+  use crate::memory::mos652x::NullPort;
 
   use super::*;
 

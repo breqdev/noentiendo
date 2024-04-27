@@ -12,7 +12,9 @@ use crate::{
     KeyAdapter, KeyMappingStrategy, SymbolAdapter,
   },
   memory::{
-    mos652x::Cia, BankedMemory, BlockMemory, BranchMemory, Mos6510Port, NullMemory, NullPort, Port,
+    mos6510::{Mos6510Port, Mos6510PortInterface},
+    mos652x::{Cia, NullPort, Port},
+    BankedMemory, BlockMemory, BranchMemory, NullMemory,
   },
   platform::{PlatformProvider, WindowConfig},
   systems::System,
@@ -154,13 +156,13 @@ impl C64BankSwitching {
   }
 }
 
-impl Port for C64BankSwitching {
-  fn read_data(&mut self) -> u8 {
+impl Mos6510PortInterface for C64BankSwitching {
+  fn read(&mut self) -> u8 {
     (self.loram as u8) | (self.hiram as u8) << 1 | (self.charen as u8) << 2
   }
 
   #[allow(clippy::bool_to_int_with_if)]
-  fn write_data(&mut self, value: u8) {
+  fn write(&mut self, value: u8) {
     self.loram = (value & 0b001) != 0;
     self.hiram = (value & 0b010) != 0;
     self.charen = (value & 0b100) != 0;
@@ -192,17 +194,11 @@ impl Port for C64BankSwitching {
     self.selectors[5].set(if !self.hiram { 1 } else { 0 });
   }
 
-  fn read_control(&mut self, _cycles_since_poll: u64, _total_cycle_count: u64) -> (bool, bool) {
-    (false, false)
-  }
-
   fn reset(&mut self) {
     self.hiram = true;
     self.loram = true;
     self.charen = true;
   }
-
-  fn write_cx2(&mut self, _value: bool) {}
 }
 
 /// Configuration for a Commodore 64 system.

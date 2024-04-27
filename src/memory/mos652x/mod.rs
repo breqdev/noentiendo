@@ -1,12 +1,12 @@
 mod cia;
 mod pia;
+mod port;
 mod via;
 
 pub use cia::Cia;
 pub use pia::Pia;
+pub use port::{NullPort, Port};
 pub use via::Via;
-
-use crate::memory::Port;
 
 #[derive(PartialEq)]
 pub enum ActiveTransition {

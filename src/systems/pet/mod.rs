@@ -3,8 +3,8 @@ use crate::cpu::{
   Cpu,
 };
 use crate::keyboard::{KeyAdapter, KeyMappingStrategy, SymbolAdapter};
-use crate::memory::mos652x::{Pia, Via};
-use crate::memory::{BlockMemory, BranchMemory, NullMemory, NullPort, Port};
+use crate::memory::mos652x::{NullPort, Pia, Port, Via};
+use crate::memory::{BlockMemory, BranchMemory, NullMemory};
 use crate::platform::{Color, PlatformProvider, WindowConfig};
 use crate::systems::{BuildableSystem, System};
 use instant::Instant;
