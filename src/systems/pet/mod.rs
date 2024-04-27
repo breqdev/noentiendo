@@ -180,9 +180,9 @@ impl BuildableSystem<PetSystemRoms, PetSystemConfig> for PetSystem {
 
     let port_a = PetPia1PortA::new();
     let port_b = PetPia1PortB::new(port_a.get_keyboard_row(), config.mapping, platform);
-    let pia1 = Pia::new(Box::new(port_a), Box::new(port_b));
-    let pia2 = Pia::new(Box::new(NullPort::new()), Box::new(NullPort::new()));
-    let via = Via::new(Box::new(NullPort::new()), Box::new(NullPort::new()));
+    let pia1 = Pia::new(Box::new(port_a), Box::new(port_b), true);
+    let pia2 = Pia::new(Box::new(NullPort::new()), Box::new(NullPort::new()), true);
+    let via = Via::new(Box::new(NullPort::new()), Box::new(NullPort::new()), true);
 
     let kernel_rom = BlockMemory::from_file(0x1000, roms.kernal);
 

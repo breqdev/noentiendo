@@ -46,6 +46,7 @@ pub struct Via {
   sr: ShiftRegister,
   interrupts: InterruptRegister,
   pcr: u8, // peripheral control register
+  interrupt_connected: bool,
 }
 
 #[allow(dead_code)]
@@ -61,7 +62,7 @@ pub mod interrupt_bits {
 }
 
 impl Via {
-  pub fn new(a: Box<dyn Port>, b: Box<dyn Port>) -> Self {
+  pub fn new(a: Box<dyn Port>, b: Box<dyn Port>, interrupt_connected: bool) -> Self {
     Self {
       a: PortRegisters::new(a),
       b: PortRegisters::new(b),
@@ -70,6 +71,7 @@ impl Via {
       sr: ShiftRegister::new(),
       interrupts: InterruptRegister::new(),
       pcr: 0,
+      interrupt_connected,
     }
   }
 }
@@ -250,7 +252,11 @@ impl Memory for Via {
       }
     }
 
-    active_interrupt
+    if self.interrupt_connected {
+      active_interrupt
+    } else {
+      ActiveInterrupt::None
+    }
   }
 }
 
@@ -262,7 +268,7 @@ mod tests {
 
   #[test]
   fn test_read_write() {
-    let mut via = Via::new(Box::new(NullPort::new()), Box::new(NullPort::new()));
+    let mut via = Via::new(Box::new(NullPort::new()), Box::new(NullPort::new()), true);
 
     // writes without DDR shouldn't be reflected in reads
     via.write(0x00, 0b10101010);
@@ -288,7 +294,7 @@ mod tests {
 
   #[test]
   fn test_timer_1() {
-    let mut via = Via::new(Box::new(NullPort::new()), Box::new(NullPort::new()));
+    let mut via = Via::new(Box::new(NullPort::new()), Box::new(NullPort::new()), true);
 
     // enable timer 1 interrupts
     via.write(0x0e, interrupt_bits::MASTER | interrupt_bits::T1);
@@ -311,7 +317,7 @@ mod tests {
 
   #[test]
   fn test_timer_2() {
-    let mut via = Via::new(Box::new(NullPort::new()), Box::new(NullPort::new()));
+    let mut via = Via::new(Box::new(NullPort::new()), Box::new(NullPort::new()), true);
 
     // enable timer 2 interrupts
     via.write(0x0e, interrupt_bits::MASTER | interrupt_bits::T2);
@@ -334,7 +340,7 @@ mod tests {
 
   #[test]
   fn test_t1_continuous() {
-    let mut via = Via::new(Box::new(NullPort::new()), Box::new(NullPort::new()));
+    let mut via = Via::new(Box::new(NullPort::new()), Box::new(NullPort::new()), true);
 
     // enable timer 1 interrupts
     via.write(0x0e, interrupt_bits::MASTER | interrupt_bits::T1);
@@ -361,7 +367,7 @@ mod tests {
 
   #[test]
   fn test_ier_register() {
-    let mut via = Via::new(Box::new(NullPort::new()), Box::new(NullPort::new()));
+    let mut via = Via::new(Box::new(NullPort::new()), Box::new(NullPort::new()), true);
 
     // put something in the register
     via.write(
@@ -389,7 +395,7 @@ mod tests {
 
   #[test]
   fn test_ier_timers() {
-    let mut via = Via::new(Box::new(NullPort::new()), Box::new(NullPort::new()));
+    let mut via = Via::new(Box::new(NullPort::new()), Box::new(NullPort::new()), true);
 
     // enable timer 1 interrupts
     via.write(0x0e, interrupt_bits::MASTER | interrupt_bits::T1);
@@ -411,8 +417,26 @@ mod tests {
   }
 
   #[test]
+  fn test_interrupt_disconnected() {
+    let mut via = Via::new(Box::new(NullPort::new()), Box::new(NullPort::new()), false);
+
+    // enable timer 1 interrupts
+    via.write(0x0e, interrupt_bits::MASTER | interrupt_bits::T1);
+
+    // set timer 1 to count down from 0x10
+    via.write(0x04, 0x10);
+    via.write(0x05, 0x00);
+    // timer 1 should interrupt first
+    for _ in 0..0x0F {
+      assert_eq!(ActiveInterrupt::None, via.poll(1, 0));
+    }
+
+    assert_eq!(ActiveInterrupt::None, via.poll(1, 0));
+  }
+
+  #[test]
   fn test_ifr() {
-    let mut via = Via::new(Box::new(NullPort::new()), Box::new(NullPort::new()));
+    let mut via = Via::new(Box::new(NullPort::new()), Box::new(NullPort::new()), true);
 
     // enable timer 1 interrupts
     via.write(0x0e, interrupt_bits::MASTER | interrupt_bits::T1);

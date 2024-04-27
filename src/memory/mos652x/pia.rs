@@ -128,14 +128,16 @@ pub mod pia_control_bits {
 pub struct Pia {
   a: PiaPortRegisters,
   b: PiaPortRegisters,
+  interrupt_connected: bool,
 }
 
 impl Pia {
   /// Create a new PIA with the two given port implementations.
-  pub fn new(a: Box<dyn Port>, b: Box<dyn Port>) -> Self {
+  pub fn new(a: Box<dyn Port>, b: Box<dyn Port>, interrupt_connected: bool) -> Self {
     Self {
       a: PiaPortRegisters::new(a),
       b: PiaPortRegisters::new(b),
+      interrupt_connected,
     }
   }
 }
@@ -170,7 +172,7 @@ impl Memory for Pia {
     let a = self.a.poll(cycles_since_poll, total_cycle_count);
     let b = self.b.poll(cycles_since_poll, total_cycle_count);
 
-    if a || b {
+    if self.interrupt_connected && (a || b) {
       ActiveInterrupt::IRQ
     } else {
       ActiveInterrupt::None
@@ -186,7 +188,7 @@ mod tests {
 
   #[test]
   fn test_read() {
-    let mut pia = Pia::new(Box::new(NullPort::new()), Box::new(NullPort::new()));
+    let mut pia = Pia::new(Box::new(NullPort::new()), Box::new(NullPort::new()), true);
 
     // deselect the DDR
     pia.write(0x01, pia_control_bits::DDR_SELECT);
@@ -210,7 +212,7 @@ mod tests {
 
   #[test]
   fn test_write() {
-    let mut pia = Pia::new(Box::new(NullPort::new()), Box::new(NullPort::new()));
+    let mut pia = Pia::new(Box::new(NullPort::new()), Box::new(NullPort::new()), true);
 
     // deselect the DDR
     pia.write(0x01, pia_control_bits::DDR_SELECT);

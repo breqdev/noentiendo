@@ -270,8 +270,8 @@ impl BuildableSystem<Vic20SystemRoms, Vic20SystemConfig> for Vic20System {
     let v2b = VicVia2PortB::new(v1a.get_joy_pin_3());
     let v2a = VicVia2PortA::new(v2b.get_keyboard_col(), config.mapping, platform);
 
-    let via1 = Via::new(Box::new(v1a), Box::new(NullPort::new()));
-    let via2 = Via::new(Box::new(v2a), Box::new(v2b));
+    let via1 = Via::new(Box::new(v1a), Box::new(NullPort::new()), true);
+    let via2 = Via::new(Box::new(v2a), Box::new(v2b), true);
 
     let basic_rom = BlockMemory::from_file(0x2000, roms.basic);
     let kernel_rom = BlockMemory::from_file(0x2000, roms.kernal);

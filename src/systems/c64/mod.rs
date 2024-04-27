@@ -263,9 +263,10 @@ impl BuildableSystem<C64SystemRoms, C64SystemConfig> for C64System {
         config.mapping,
         platform.clone(),
       )),
+      true,
     );
 
-    let cia_2 = Cia::new(Box::new(NullPort::new()), Box::new(NullPort::new()));
+    let cia_2 = Cia::new(Box::new(NullPort::new()), Box::new(NullPort::new()), true);
 
     let region6 = BankedMemory::new(selector6.clone())
       .bank(

@@ -74,10 +74,11 @@ pub struct Cia {
   time_clock: TimeClock,
   shift_register: ShiftRegister,
   interrupts: InterruptRegister,
+  interrupt_connected: bool,
 }
 
 impl Cia {
-  pub fn new(port_a: Box<dyn Port>, port_b: Box<dyn Port>) -> Self {
+  pub fn new(port_a: Box<dyn Port>, port_b: Box<dyn Port>, interrupt_connected: bool) -> Self {
     Self {
       a: PortRegisters::new(port_a),
       b: PortRegisters::new(port_b),
@@ -86,6 +87,7 @@ impl Cia {
       time_clock: TimeClock::new(),
       shift_register: ShiftRegister::new(),
       interrupts: InterruptRegister::new(),
+      interrupt_connected,
     }
   }
 }
@@ -228,7 +230,11 @@ impl Memory for Cia {
 
     // TODO: stuff based on ca1, ca2, cb1, cb2
 
-    active_interrupt
+    if self.interrupt_connected {
+      active_interrupt
+    } else {
+      ActiveInterrupt::None
+    }
   }
 }
 
@@ -240,7 +246,7 @@ mod tests {
 
   #[test]
   fn test_read_write() {
-    let mut cia = Cia::new(Box::new(NullPort::new()), Box::new(NullPort::new()));
+    let mut cia = Cia::new(Box::new(NullPort::new()), Box::new(NullPort::new()), true);
 
     // writes without DDR shouldn't be reflected in reads
     cia.write(0x00, 0b10101010);
@@ -266,7 +272,7 @@ mod tests {
 
   #[test]
   fn test_timer_a() {
-    let mut cia = Cia::new(Box::new(NullPort::new()), Box::new(NullPort::new()));
+    let mut cia = Cia::new(Box::new(NullPort::new()), Box::new(NullPort::new()), true);
 
     // enable timer A interrupts
     cia.write(0x0D, interrupt_bits::MASTER | interrupt_bits::TIMER_A);
@@ -291,8 +297,33 @@ mod tests {
   }
 
   #[test]
+  fn test_interrupt_disconnected() {
+    let mut cia = Cia::new(Box::new(NullPort::new()), Box::new(NullPort::new()), false);
+
+    // enable timer A interrupts
+    cia.write(0x0D, interrupt_bits::MASTER | interrupt_bits::TIMER_A);
+
+    // set the timer to count down from 0x10
+    cia.write(0x04, 0x10);
+    cia.write(0x05, 0x00);
+
+    // start the timer, and disable continuous operation
+    cia.write(0x0E, 0b0000_1001);
+
+    for _ in 0..0x0F {
+      assert_eq!(ActiveInterrupt::None, cia.poll(1, 0));
+    }
+
+    assert_eq!(ActiveInterrupt::None, cia.poll(1, 0));
+
+    for _ in 0..0x20 {
+      assert_eq!(ActiveInterrupt::None, cia.poll(1, 0));
+    }
+  }
+
+  #[test]
   fn test_timer_b() {
-    let mut cia = Cia::new(Box::new(NullPort::new()), Box::new(NullPort::new()));
+    let mut cia = Cia::new(Box::new(NullPort::new()), Box::new(NullPort::new()), true);
 
     // enable timer B interrupts
     cia.write(0x0D, interrupt_bits::MASTER | interrupt_bits::TIMER_B);
@@ -313,7 +344,7 @@ mod tests {
 
   #[test]
   fn test_timer_a_continuous() {
-    let mut cia = Cia::new(Box::new(NullPort::new()), Box::new(NullPort::new()));
+    let mut cia = Cia::new(Box::new(NullPort::new()), Box::new(NullPort::new()), true);
 
     // enable timer A interrupts
     cia.write(0x0D, interrupt_bits::MASTER | interrupt_bits::TIMER_A);
@@ -336,7 +367,7 @@ mod tests {
 
   #[test]
   fn test_ier_timers() {
-    let mut cia = Cia::new(Box::new(NullPort::new()), Box::new(NullPort::new()));
+    let mut cia = Cia::new(Box::new(NullPort::new()), Box::new(NullPort::new()), true);
 
     // enable timer 1 interrupts
     cia.write(0x0D, interrupt_bits::MASTER | interrupt_bits::TIMER_A);
@@ -363,7 +394,7 @@ mod tests {
 
   #[test]
   fn test_interrupt_flags() {
-    let mut cia = Cia::new(Box::new(NullPort::new()), Box::new(NullPort::new()));
+    let mut cia = Cia::new(Box::new(NullPort::new()), Box::new(NullPort::new()), true);
 
     // enable timer 1 interrupts
     cia.write(0x0D, interrupt_bits::MASTER | interrupt_bits::TIMER_A);
