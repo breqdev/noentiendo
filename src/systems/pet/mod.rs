@@ -34,6 +34,7 @@ pub struct PetPia1PortA {
   keyboard_row: Rc<Cell<u8>>,
   last_draw_instant: Option<Instant>,
   last_draw_cycle: u64,
+  blank_screen: Rc<Cell<bool>>,
 }
 
 impl PetPia1PortA {
@@ -42,11 +43,16 @@ impl PetPia1PortA {
       keyboard_row: Rc::new(Cell::new(0)),
       last_draw_instant: None,
       last_draw_cycle: 0,
+      blank_screen: Rc::new(Cell::new(false)),
     }
   }
 
   pub fn get_keyboard_row(&self) -> Rc<Cell<u8>> {
     self.keyboard_row.clone()
+  }
+
+  pub fn get_blank_screen(&self) -> Rc<Cell<bool>> {
+    self.blank_screen.clone()
   }
 }
 
@@ -90,8 +96,11 @@ impl Port for PetPia1PortA {
     self.keyboard_row.set(0);
   }
 
-  fn write_cx2(&mut self, _value: bool) {
-    // TODO: on old PETs, this blanks the screen lol
+  fn write_cx2(&mut self, value: bool) {
+    // On old PETs, this blanks the screen
+    // ("Killer Poke")
+    println!("poke!");
+    self.blank_screen.set(!value);
   }
 }
 
@@ -179,6 +188,7 @@ impl BuildableSystem<PetSystemRoms, PetSystemConfig> for PetSystem {
     let editor_rom = BlockMemory::from_file(0x1000, roms.editor);
 
     let port_a = PetPia1PortA::new();
+    let blank_screen = port_a.get_blank_screen();
     let port_b = PetPia1PortB::new(port_a.get_keyboard_row(), config.mapping, platform);
     let pia1 = Pia::new(Box::new(port_a), Box::new(port_b), true);
     let pia2 = Pia::new(Box::new(NullPort::new()), Box::new(NullPort::new()), true);
@@ -204,6 +214,7 @@ impl BuildableSystem<PetSystemRoms, PetSystemConfig> for PetSystem {
     Box::new(PetSystem {
       cpu,
       characters: roms.character.get_data(),
+      blank_screen,
     })
   }
 }
@@ -212,6 +223,7 @@ impl BuildableSystem<PetSystemRoms, PetSystemConfig> for PetSystem {
 pub struct PetSystem {
   cpu: Mos6502,
   characters: Vec<u8>,
+  blank_screen: Rc<Cell<bool>>,
 }
 
 impl System for PetSystem {
@@ -228,6 +240,11 @@ impl System for PetSystem {
   }
 
   fn render(&mut self, framebuffer: &mut [u8], config: WindowConfig) {
+    if self.blank_screen.get() {
+      framebuffer.iter_mut().for_each(|x| *x = 0);
+      return;
+    }
+
     for y in 0..HEIGHT {
       for x in 0..WIDTH {
         let index = (y * WIDTH + x) as u16;

@@ -156,9 +156,25 @@ impl Memory for Pia {
   fn write(&mut self, address: u16, value: u8) {
     match address % 0x04 {
       0x00 => self.a.write(value),
-      0x01 => self.a.control = value,
+      0x01 => {
+        self.a.control = value;
+        if self.a.control & pia_control_bits::C2_DIRECTION != 0 {
+          self
+            .a
+            .port
+            .write_cx2(self.a.control & pia_control_bits::C2_OUTPUT_TYPE != 0);
+        }
+      }
       0x02 => self.b.write(value),
-      0x03 => self.b.control = value,
+      0x03 => {
+        self.b.control = value;
+        if self.b.control & pia_control_bits::C2_DIRECTION != 0 {
+          self
+            .b
+            .port
+            .write_cx2(self.b.control & pia_control_bits::C2_OUTPUT_TYPE != 0);
+        }
+      }
       _ => unreachable!(),
     }
   }
